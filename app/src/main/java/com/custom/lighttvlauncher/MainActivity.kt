@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -35,53 +36,84 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Благородный глубокий градиент (не грузит ОЗУ, но дает объем)
+        val bgGradient = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(
+                Color.parseColor("#0B0F19"),
+                Color.parseColor("#131B2E"),
+                Color.parseColor("#090C12")
+            )
+        )
+
         val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
-            setPadding(48, 36, 48, 24)
+            background = bgGradient
+            setPadding(64, 44, 64, 32)
         }
 
+        // Верхняя панель: минималистичные часы + аккуратная кнопка настроек
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 24 }
+            ).apply { bottomMargin = 36 }
         }
 
-        val clock = TextClock(this).apply {
-            format24Hour = "HH:mm   •   EEE, d MMM"
-            format12Hour = null
-            textSize = 26f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
+        val clockContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
 
+        val timeClock = TextClock(this).apply {
+            format24Hour = "HH:mm"
+            format12Hour = null
+            textSize = 36f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        }
+
+        val dateClock = TextClock(this).apply {
+            format24Hour = "EEEE, d MMMM"
+            format12Hour = null
+            textSize = 14f
+            setTextColor(Color.parseColor("#8A99B8"))
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+
+        clockContainer.addView(timeClock)
+        clockContainer.addView(dateClock)
+
         val settingsBtn = TextView(this).apply {
-            text = "⚙ Настройки"
-            textSize = 16f
-            setTextColor(Color.LTGRAY)
-            setPadding(24, 12, 24, 12)
+            text = "⚙  Система"
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.parseColor("#B0BED9"))
+            setPadding(28, 14, 28, 14)
             isFocusable = true
             isFocusableInTouchMode = true
-            background = createTileBackground(false)
+            background = createPillBackground(false)
             setOnFocusChangeListener { v, hasFocus ->
-                v.background = createTileBackground(hasFocus)
-                (v as TextView).setTextColor(if (hasFocus) Color.BLACK else Color.LTGRAY)
+                v.background = createPillBackground(hasFocus)
+                (v as TextView).setTextColor(if (hasFocus) Color.parseColor("#0B0F19") else Color.parseColor("#B0BED9"))
+                v.animate().scaleX(if (hasFocus) 1.05f else 1.0f).scaleY(if (hasFocus) 1.05f else 1.0f).setDuration(120).start()
             }
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_SETTINGS))
             }
         }
 
-        topBar.addView(clock)
+        topBar.addView(clockContainer)
         topBar.addView(settingsBtn)
 
+        // Сетка на 4 крупные колонки с просторными отступами
         recyclerView = RecyclerView(this).apply {
-            layoutManager = GridLayoutManager(this@MainActivity, 5)
+            layoutManager = GridLayoutManager(this@MainActivity, 4)
             itemAnimator = null
+            clipToPadding = false
+            clipChildren = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -163,15 +195,27 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun createTileBackground(focused: Boolean): Drawable {
+    private fun createCardBackground(focused: Boolean, isPinned: Boolean): Drawable {
         return GradientDrawable().apply {
-            cornerRadius = 16f
+            cornerRadius = 28f
             if (focused) {
-                setColor(Color.WHITE)
-                setStroke(4, Color.CYAN)
+                setColor(Color.parseColor("#253352"))
+                setStroke(5, Color.parseColor("#38BDF8")) // Неоново-голубой контур фокуса
             } else {
-                setColor(Color.parseColor("#161616"))
-                setStroke(2, Color.parseColor("#2A2A2A"))
+                setColor(Color.parseColor(if (isPinned) "#192236" else "#141B29"))
+                setStroke(2, Color.parseColor(if (isPinned) "#2C3D5E" else "#1F293D"))
+            }
+        }
+    }
+
+    private fun createPillBackground(focused: Boolean): Drawable {
+        return GradientDrawable().apply {
+            cornerRadius = 50f
+            if (focused) {
+                setColor(Color.parseColor("#38BDF8"))
+            } else {
+                setColor(Color.parseColor("#182236"))
+                setStroke(2, Color.parseColor("#2A3954"))
             }
         }
     }
@@ -179,34 +223,38 @@ class MainActivity : AppCompatActivity() {
     inner class AppsAdapter(private val items: List<AppItem>) :
         RecyclerView.Adapter<AppsAdapter.ViewHolder>() {
 
-        inner class ViewHolder(val container: LinearLayout, val iconView: ImageView, val titleView: TextView) :
-            RecyclerView.ViewHolder(container)
+        inner class ViewHolder(
+            val container: LinearLayout,
+            val iconView: ImageView,
+            val titleView: TextView
+        ) : RecyclerView.ViewHolder(container)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
             val container = LinearLayout(parent.context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(16, 20, 16, 20)
+                setPadding(20, 24, 20, 20)
                 isFocusable = true
                 isFocusableInTouchMode = true
-                background = createTileBackground(false)
+                clipChildren = false
+                clipToPadding = false
                 layoutParams = ViewGroup.MarginLayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    210
+                    240
                 ).apply {
-                    setMargins(12, 12, 12, 12)
+                    setMargins(18, 18, 18, 18)
                 }
             }
 
             val iconView = ImageView(parent.context).apply {
-                layoutParams = LinearLayout.LayoutParams(96, 96).apply {
-                    bottomMargin = 12
+                layoutParams = LinearLayout.LayoutParams(112, 112).apply {
+                    bottomMargin = 16
                 }
             }
 
             val titleView = TextView(parent.context).apply {
-                textSize = 14f
-                setTextColor(Color.WHITE)
+                textSize = 15f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -220,11 +268,19 @@ class MainActivity : AppCompatActivity() {
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val item = items[position]
             holder.iconView.setImageDrawable(item.icon)
-            holder.titleView.text = if (item.isPinned) "★ ${item.label}" else item.label
+            holder.titleView.text = item.label
+            holder.titleView.setTextColor(Color.parseColor("#94A3B8"))
+            holder.container.background = createCardBackground(false, item.isPinned)
 
             holder.container.setOnFocusChangeListener { v, hasFocus ->
-                v.background = createTileBackground(hasFocus)
-                holder.titleView.setTextColor(if (hasFocus) Color.BLACK else Color.WHITE)
+                v.background = createCardBackground(hasFocus, item.isPinned)
+                holder.titleView.setTextColor(if (hasFocus) Color.WHITE else Color.parseColor("#94A3B8"))
+                // Легкое парящее увеличение активной карточки
+                v.animate()
+                    .scaleX(if (hasFocus) 1.07f else 1.0f)
+                    .scaleY(if (hasFocus) 1.07f else 1.0f)
+                    .setDuration(110)
+                    .start()
             }
 
             holder.container.setOnClickListener {
